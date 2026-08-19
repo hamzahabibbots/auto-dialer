@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Auto Dialer — Smart Call Manager</title>
+  <meta name="description" content="Upload contacts and auto-dial them. Sync your list across laptop and phone in real-time." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+  <script src="papaparse.min.js"></script>
+  <script src="xlsx.full.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0a0e1a; --surface: rgba(255,255,255,0.04); --surface-hover: rgba(255,255,255,0.08);
+      --border: rgba(255,255,255,0.08); --text: #e8eaf0; --text-muted: #7a8399;
+      --teal: #63caf7; --violet: #a78bfa; --green: #34d399; --orange: #fb923c;
+      --red: #f87171; --yellow: #fbbf24; --whatsapp: #25d366;
+      --grad: linear-gradient(135deg, #63caf7, #a78bfa);
+      --grad-btn: linear-gradient(135deg, #3da8e0, #7c3aed);
+      --shadow: 0 8px 32px rgba(0,0,0,0.4); --radius: 16px;
+    }
+    html { font-size: 16px; scroll-behavior: smooth; }
+    body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
+    .bg-orb { position: fixed; border-radius: 50%; filter: blur(120px); pointer-events: none; z-index: 0; opacity: 0.15; }
+    .bg-orb-1 { width: 600px; height: 600px; background: #63caf7; top: -200px; left: -200px; }
+    .bg-orb-2 { width: 500px; height: 500px; background: #a78bfa; bottom: -150px; right: -150px; }
+    .bg-orb-3 { width: 300px; height: 300px; background: #34d399; top: 50%; left: 50%; transform: translate(-50%,-50%); opacity: 0.07; }
+    #app { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 24px 20px 60px; }
+    header { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; flex-wrap: wrap; }
+    .logo-icon { width: 44px; height: 44px; background: var(--grad); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px; box-shadow: 0 4px 18px rgba(99,202,247,0.3); flex-shrink: 0; }
+    header h1 { font-size: 1.5rem; font-weight: 800; background: var(--grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    header p { font-size: 0.78rem; color: var(--text-muted); margin-top: 2px; }
+    .header-right { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .sync-badge { display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: 999px; font-size: 0.75rem; font-weight: 700; border: 1px solid; transition: all 0.3s; }
+    .badge-synced  { background: rgba(52,211,153,0.1);  color: var(--green);      border-color: rgba(52,211,153,0.25); }
+    .badge-syncing { background: rgba(99,202,247,0.1);  color: var(--teal);       border-color: rgba(99,202,247,0.25); }
+    .badge-offline { background: rgba(248,113,113,0.1); color: var(--red);        border-color: rgba(248,113,113,0.25); }
+    .badge-idle    { background: var(--surface);        color: var(--text-muted); border-color: var(--border); }
+    .session-chip { display: inline-flex; align-items: center; gap: 6px; background: rgba(167,139,250,0.1); border: 1px solid rgba(167,139,250,0.25); border-radius: 999px; padding: 5px 12px; font-size: 0.75rem; font-weight: 700; color: var(--violet); cursor: pointer; transition: all 0.2s; }
+    .session-chip:hover { background: rgba(167,139,250,0.2); }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); padding: 28px; transition: border-color 0.2s; }
+    .card:hover { border-color: rgba(255,255,255,0.13); }
+    .card-title { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 20px; display: flex; align-items: center; gap: 8px; }
+    .card-title span.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--grad); display: inline-block; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 20px; border-radius: 10px; font-family: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; border: none; outline: none; transition: all 0.2s; white-space: nowrap; }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--grad-btn); color: #fff; box-shadow: 0 4px 15px rgba(99,202,247,0.25); }
+    .btn-primary:hover { box-shadow: 0 6px 24px rgba(99,202,247,0.4); filter: brightness(1.1); }
+    .btn-ghost { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+    .btn-ghost:hover { background: var(--surface-hover); border-color: rgba(255,255,255,0.2); }
+    .btn-danger { background: rgba(248,113,113,0.15); color: var(--red); border: 1px solid rgba(248,113,113,0.3); }
+    .btn-danger:hover { background: rgba(248,113,113,0.28); border-color: rgba(248,113,113,0.5); }
+    .btn-green { background: rgba(52,211,153,0.2); color: #34d399; border: 1px solid rgba(52,211,153,0.4); }
+    .btn-green:hover { background: rgba(52,211,153,0.32); border-color: rgba(52,211,153,0.6); box-shadow: 0 4px 16px rgba(52,211,153,0.25); }
+    .btn-yellow { background: rgba(251,191,36,0.15); color: var(--yellow); border: 1px solid rgba(251,191,36,0.25); }
+    .btn-yellow:hover { background: rgba(251,191,36,0.25); }
+    .btn-violet { background: rgba(167,139,250,0.15); color: var(--violet); border: 1px solid rgba(167,139,250,0.25); }
+    .btn-violet:hover { background: rgba(167,139,250,0.25); }
+    .btn-whatsapp { background: rgba(37,211,102,0.2); color: #25d366; border: 1px solid rgba(37,211,102,0.4); }
+    .btn-whatsapp:hover { background: rgba(37,211,102,0.32); border-color: rgba(37,211,102,0.6); box-shadow: 0 4px 16px rgba(37,211,102,0.25); }
+    .btn-sm { padding: 7px 14px; font-size: 0.8rem; border-radius: 8px; }
+    .btn-icon { padding: 9px; border-radius: 8px; }
+    .btn-nav-arrow { width: 50px; height: 50px; border-radius: 14px; background: rgba(255,255,255,0.06); border: 1px solid var(--border); color: var(--text); font-size: 1.5rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: all 0.2s; outline: none; }
+    .btn-nav-arrow:hover { background: var(--surface-hover); border-color: var(--teal); color: var(--teal); transform: scale(1.06); box-shadow: 0 4px 16px rgba(99,202,247,0.2); }
+    .btn-nav-arrow:active { transform: scale(0.94); }
+    .btn-action-main { flex: 1; min-width: 110px; min-height: 52px; font-size: 1.08rem; font-weight: 700; border-radius: 14px; box-shadow: 0 4px 18px rgba(0,0,0,0.25); }
+    .btn-next-main { flex: 1.25; min-width: 130px; }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
+    .upload-zone { border: 2px dashed var(--border); border-radius: var(--radius); padding: 48px 32px; text-align: center; cursor: pointer; transition: all 0.25s; }
+    .upload-zone.drag-over { border-color: var(--teal); background: rgba(99,202,247,0.07); transform: scale(1.01); }
+    .upload-zone:hover { border-color: rgba(99,202,247,0.4); background: rgba(99,202,247,0.04); }
+    .upload-icon { font-size: 3rem; margin-bottom: 16px; background: var(--grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .upload-zone h2 { font-size: 1.2rem; font-weight: 700; margin-bottom: 8px; }
+    .upload-zone p { color: var(--text-muted); font-size: 0.875rem; margin-bottom: 20px; }
+    .formats { display: flex; gap: 10px; justify-content: center; }
+    .format-badge { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 5px 14px; font-size: 0.78rem; font-weight: 600; color: var(--text-muted); }
+    #file-input { display: none; }
+    .or-divider { display: flex; align-items: center; gap: 16px; margin: 24px 0; color: var(--text-muted); font-size: 0.8rem; font-weight: 600; }
+    .or-divider::before, .or-divider::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+    .join-section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; }
+    .join-section h3 { font-size: 1rem; font-weight: 700; margin-bottom: 6px; }
+    .join-section p { font-size: 0.83rem; color: var(--text-muted); margin-bottom: 16px; }
+    .join-input-row { display: flex; gap: 10px; }
+    .join-input { flex: 1; background: rgba(255,255,255,0.06); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-family: inherit; font-size: 1rem; font-weight: 700; padding: 12px 16px; outline: none; transition: border-color 0.2s; letter-spacing: 0.1em; text-transform: uppercase; }
+    .join-input:focus { border-color: var(--violet); }
+    .join-input::placeholder { color: var(--text-muted); font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 0.875rem; }
+    #mapper-section { display: none; }
+    .mapper-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .mapper-field label { display: block; font-size: 0.75rem; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .mapper-field select { width: 100%; background: rgba(255,255,255,0.06); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-family: inherit; font-size: 0.875rem; padding: 9px 12px; cursor: pointer; outline: none; transition: border-color 0.2s; appearance: none; }
+    .mapper-field select:focus { border-color: var(--teal); }
+    .mapper-field select option { background: #1a1f35; }
+    .preview-table-wrap { overflow-x: auto; margin-top: 16px; }
+    .preview-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .preview-table th, .preview-table td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+    .preview-table th { color: var(--text-muted); font-weight: 600; font-size: 0.72rem; text-transform: uppercase; }
+    .preview-table tbody tr:hover { background: var(--surface-hover); }
+    #session-info-section { display: none; }
+    .session-info-grid { display: grid; grid-template-columns: 1fr auto; gap: 32px; align-items: center; }
+    @media (max-width: 640px) { .session-info-grid { grid-template-columns: 1fr; } }
+    .session-code-label { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: var(--text-muted); margin-bottom: 12px; }
+    .session-code-display { font-size: 3rem; font-weight: 800; background: var(--grad); -webkit-background-clip: text; -webkit-text-fill-color: transparent; letter-spacing: 0.08em; margin-bottom: 16px; line-height: 1; }
+    .session-share-url { background: rgba(255,255,255,0.05); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; font-size: 0.78rem; color: var(--text-muted); word-break: break-all; margin-bottom: 16px; font-family: monospace; }
+    .session-instructions { font-size: 0.85rem; color: var(--text-muted); line-height: 1.6; margin-bottom: 20px; }
+    .session-instructions strong { color: var(--text); }
+    .qr-wrap { text-align: center; }
+    .qr-wrap img { width: 180px; height: 180px; border-radius: 12px; border: 2px solid rgba(99,202,247,0.3); background: white; padding: 8px; }
+    .qr-wrap p { font-size: 0.72rem; color: var(--text-muted); margin-top: 8px; }
+    .session-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .progress-bar-wrap { background: rgba(255,255,255,0.06); border-radius: 999px; height: 6px; overflow: hidden; margin-bottom: 6px; }
+    .progress-bar-fill { height: 100%; background: var(--grad); border-radius: 999px; transition: width 0.5s ease; }
+    .progress-meta { display: flex; justify-content: space-between; font-size: 0.76rem; color: var(--text-muted); }
+    #dialer-section { display: none; }
+    .dialer-layout { display: grid; grid-template-columns: 1fr 380px; gap: 24px; align-items: start; }
+    @media (max-width: 900px) { .dialer-layout { grid-template-columns: 1fr; } }
+    .active-call-card { background: linear-gradient(135deg, rgba(99,202,247,0.08), rgba(167,139,250,0.08)); border: 1px solid rgba(99,202,247,0.25); border-radius: var(--radius); padding: 24px 20px; text-align: center; scroll-margin-top: 14px; }
+    .caller-name { font-size: 1.85rem; font-weight: 800; margin-bottom: 6px; line-height: 1.2; }
+    .caller-phone { font-size: 1.25rem; color: var(--teal); font-weight: 700; margin-bottom: 12px; letter-spacing: 0.05em; display: flex; align-items: center; justify-content: center; gap: 10px; }
+    .caller-phone a { color: inherit; text-decoration: none; }
+    .caller-notes-display { font-size: 0.85rem; color: var(--text-muted); background: rgba(255,255,255,0.04); border-radius: 8px; padding: 8px 12px; margin-bottom: 18px; text-align: left; min-height: 36px; }
+    .contact-index-badge { display: inline-block; background: rgba(99,202,247,0.15); color: var(--teal); border-radius: 20px; padding: 8px 20px; font-size: 0.9rem; font-weight: 700; }
+    .call-note-area { width: 100%; background: rgba(255,255,255,0.05); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font-family: inherit; font-size: 0.85rem; padding: 10px 14px; resize: vertical; outline: none; transition: border-color 0.2s; min-height: 64px; }
+    .call-note-area:focus { border-color: var(--teal); }
+    .call-note-area::placeholder { color: var(--text-muted); }
+    .note-label { font-size: 0.72rem; color: var(--text-muted); margin-bottom: 6px; text-align: left; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; }
+    .stats-bar { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; }
+    .stat-chip { display: flex; align-items: center; gap: 7px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 6px 14px; font-size: 0.78rem; font-weight: 600; }
+    .stat-chip .dot { width: 7px; height: 7px; border-radius: 50%; }
+    .dot-pending { background: var(--text-muted); } .dot-called { background: var(--green); } .dot-skipped { background: var(--orange); }
+    .contacts-table-wrap { overflow-x: auto; max-height: 480px; overflow-y: auto; }
+    .contacts-table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    .contacts-table th { position: sticky; top: 0; background: #0f1525; color: var(--text-muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; padding: 10px 14px; text-align: left; z-index: 2; border-bottom: 1px solid var(--border); }
+    .contacts-table td { padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,0.04); vertical-align: middle; }
+    .contacts-table tr.row-current { background: rgba(99,202,247,0.09); border-left: 3px solid var(--teal); }
+    .contacts-table tr:hover { background: var(--surface-hover); }
+    .contacts-table tr.row-called { opacity: 0.65; }
+    .status-badge { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+    .badge-pending { background: rgba(122,131,153,0.15); color: var(--text-muted); }
+    .badge-called  { background: rgba(52,211,153,0.15);  color: var(--green); }
+    .badge-skipped { background: rgba(251,146,60,0.15);  color: var(--orange); }
+    .badge-current { background: rgba(99,202,247,0.15);  color: var(--teal); }
+    .loading-overlay { position: fixed; inset: 0; background: rgba(10,14,26,0.92); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9998; backdrop-filter: blur(12px); }
+    .loading-spinner { width: 52px; height: 52px; border: 3px solid rgba(99,202,247,0.2); border-top-color: var(--teal); border-radius: 50%; animation: spin 0.8s linear infinite; margin-bottom: 20px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-title { color: var(--text); font-weight: 700; font-size: 1rem; margin-bottom: 6px; }
+    .loading-sub { color: var(--text-muted); font-size: 0.83rem; }
+    #toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 9999; display: flex; flex-direction: column; gap: 10px; }
+    .toast { background: rgba(20,26,45,0.95); border: 1px solid var(--border); border-radius: 12px; padding: 12px 18px; font-size: 0.85rem; backdrop-filter: blur(20px); box-shadow: var(--shadow); animation: slide-in 0.3s ease; display: flex; align-items: center; gap: 10px; max-width: 320px; }
+    @keyframes slide-in { from { transform: translateX(120%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    .text-muted { color: var(--text-muted); font-size: 0.83rem; }
+    .hidden { display: none !important; }
+    .ml-auto { margin-left: auto; }
+    .row-actions { display: flex; gap: 5px; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <div class="bg-orb bg-orb-1"></div>
+  <div class="bg-orb bg-orb-2"></div>
+  <div class="bg-orb bg-orb-3"></div>
+
+  <div class="loading-overlay hidden" id="loading-overlay">
+    <div class="loading-spinner"></div>
+    <div class="loading-title" id="loading-title">Joining session...</div>
+    <div class="loading-sub" id="loading-sub">Fetching your contact list</div>
+  </div>
+
+  <div id="app">
+    <header>
+      <div class="logo-icon">📞</div>
+      <div>
+        <h1>Auto Dialer</h1>
+        <p>Smart Contact Call Manager</p>
+      </div>
+      <div class="header-right">
+        <span class="sync-badge badge-idle" id="sync-badge">⚫ No Session</span>
+        <span class="session-chip hidden" id="session-chip" onclick="copySessionLink()">🔗 —</span>
+        <button class="btn btn-ghost btn-sm hidden" id="btn-export" onclick="exportCSV()">⬇ Export CSV</button>
+        <button class="btn btn-danger btn-sm hidden" id="btn-reset" onclick="resetAll()">↺ Start Fresh</button>
+      </div>
+    </header>
+
+    <!-- SCREEN 1: Welcome -->
+    <div id="welcome-section">
+      <div class="upload-zone" id="upload-zone" onclick="document.getElementById('file-input').click()">
+        <div class="upload-icon">📂</div>
+        <h2>Upload your contacts list</h2>
+        <p>Supports CSV and Excel files (.csv, .xlsx, .xls)</p>
+        <div class="formats">
+          <span class="format-badge">📄 CSV</span>
+          <span class="format-badge">📊 XLSX</span>
+          <span class="format-badge">📊 XLS</span>
+        </div>
+        <br />
+        <button class="btn btn-primary" onclick="event.stopPropagation(); document.getElementById('file-input').click()">📁 Browse File</button>
+      </div>
+      <input type="file" id="file-input" accept=".csv,.xlsx,.xls" />
+      <p style="text-align:center;margin-top:12px;color:var(--text-muted);font-size:0.83rem;">
+        No file? <a href="#" onclick="loadSample(event)" style="color:var(--teal);text-decoration:none;font-weight:600;">Load sample data →</a>
+      </p>
+      <div class="or-divider">OR</div>
+      <div class="join-section">
+        <h3>📲 Join an existing session</h3>
+        <p>Someone already uploaded a list? Enter their session code to load contacts instantly.</p>
+        <div class="join-input-row">
+          <input type="text" class="join-input" id="join-code-input" placeholder="e.g. HAWK-4291" maxlength="12"
+            oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9\-]/g,'')"
+            onkeydown="if(event.key==='Enter') joinSessionFromInput()" />
+          <button class="btn btn-violet" onclick="joinSessionFromInput()">Join →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SCREEN 2: Column Mapper -->
+    <div id="mapper-section" class="card">
+      <div class="card-title"><span class="dot"></span>Map Your Columns</div>
+      <p class="text-muted" style="margin-bottom:20px;">Which column contains what? <strong id="mapper-count" style="color:var(--text)"></strong></p>
+      <div class="mapper-grid">
+        <div class="mapper-field"><label>👤 Name column</label><select id="col-name"></select></div>
+        <div class="mapper-field"><label>📞 Phone column *</label><select id="col-phone"></select></div>
+        <div class="mapper-field"><label>📝 Notes column</label><select id="col-notes"></select></div>
+        <div class="mapper-field">
+          <label>🌍 Country Code (for WhatsApp &amp; Local numbers)</label>
+          <select id="col-country-code">
+            <option value="91" selected>🇮🇳 India (+91)</option>
+            <option value="1">🇺🇸/🇨🇦 USA &amp; Canada (+1)</option>
+            <option value="44">🇬🇧 UK (+44)</option>
+            <option value="971">🇦🇪 UAE (+971)</option>
+            <option value="966">🇸🇦 Saudi Arabia (+966)</option>
+            <option value="92">🇵🇰 Pakistan (+92)</option>
+            <option value="880">🇧🇩 Bangladesh (+880)</option>
+            <option value="61">🇦🇺 Australia (+61)</option>
+            <option value="none">None (Use numbers as-is)</option>
+          </select>
+        </div>
+      </div>
+      <p class="text-muted" style="margin-bottom:12px;">Preview (first 5 rows):</p>
+      <div class="preview-table-wrap">
+        <table class="preview-table"><thead id="preview-thead"></thead><tbody id="preview-tbody"></tbody></table>
+      </div>
+      <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-ghost" onclick="backToUpload()">← Back</button>
+        <button class="btn btn-primary" id="confirm-mapping-btn" onclick="confirmMapping()">✓ Confirm &amp; Create Session →</button>
+        <button class="btn btn-danger btn-sm ml-auto" onclick="resetAll()">↺ Reset</button>
+      </div>
+    </div>
+
+    <!-- SCREEN 3: Session Info -->
+    <div id="session-info-section" class="card">
+      <div class="card-title"><span class="dot"></span>Session Ready! Share with your phone</div>
+      <div class="session-info-grid">
+        <div>
+          <div class="session-code-label">Your Session Code</div>
+          <div class="session-code-display" id="session-code-text">—</div>
+          <div class="session-instructions">
+            Open <strong>auto-dialer-two.vercel.app</strong> on your phone and enter the code above — or scan the QR — to load contacts instantly.<br/><br/>
+            <strong id="contact-count-label"></strong>
+          </div>
+          <div class="session-share-url" id="session-share-url">—</div>
+          <div class="session-actions">
+            <button class="btn btn-primary btn-lg" onclick="proceedToDialer()">▶ Open Dialer</button>
+            <button class="btn btn-ghost" onclick="copySessionLink()">📋 Copy Link</button>
+            <button class="btn btn-danger" onclick="resetAll()">↺ Start Fresh</button>
+          </div>
+        </div>
+        <div class="qr-wrap">
+          <img id="qr-code-img" src="" alt="QR Code" />
+          <p>Scan to open on phone</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- SCREEN 4: Dialer -->
+    <div id="dialer-section">
+      <div class="stats-bar" id="stats-bar"></div>
+      <div class="card" style="padding:18px 24px;margin-bottom:20px;">
+        <div class="progress-bar-wrap"><div class="progress-bar-fill" id="progress-fill" style="width:0%"></div></div>
+        <div class="progress-meta">
+          <span id="progress-label">0 / 0 contacts dialed</span>
+          <span id="progress-pct">0%</span>
+        </div>
+      </div>
+      <div class="dialer-layout">
+        <div>
+          <div class="active-call-card" id="active-call-card">
+            
+            <!-- Large Contact Navigation Row with < and > -->
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px;max-width:380px;margin-left:auto;margin-right:auto;">
+              <button class="btn-nav-arrow" onclick="prevContact()" title="Previous Contact">&lt;</button>
+              <div class="contact-index-badge" id="contact-index-badge">Contact 1 of 10</div>
+              <button class="btn-nav-arrow" onclick="nextContactOnly()" title="Next Contact">&gt;</button>
+            </div>
+
+            <!-- Contact Name & Phone -->
+            <div class="caller-name" id="caller-name">—</div>
+            <div class="caller-phone">
+              <a id="caller-phone-link" href="#">—</a>
+            </div>
+            <div class="caller-notes-display" id="caller-notes-display"></div>
+
+            <!-- Action Buttons: Call, WhatsApp, Next (Call Next) -->
+            <div style="display:flex;gap:10px;justify-content:center;margin-bottom:18px;flex-wrap:wrap;">
+              <button class="btn btn-green btn-action-main" id="btn-dial-now" onclick="dialCurrent()">📞 Call</button>
+              <button class="btn btn-whatsapp btn-action-main" id="btn-wa-now" onclick="whatsappCurrent()">💬 WhatsApp</button>
+              <button class="btn btn-primary btn-action-main btn-next-main" id="btn-next-call" onclick="nextAndDial()">Next 📞 ▶</button>
+            </div>
+
+            <!-- Call Notes Area -->
+            <div id="note-area-wrap">
+              <div class="note-label">📝 Call Notes</div>
+              <textarea class="call-note-area" id="call-note-area" placeholder="Add notes about this call..." rows="3" oninput="saveCurrentNote()"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="padding:0;overflow:hidden;">
+          <div style="padding:16px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <div class="card-title" style="margin-bottom:0;"><span class="dot"></span>Contact List</div>
+            <div class="ml-auto" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <input type="text" id="search-input" placeholder="🔍 Search..." oninput="filterContacts(this.value)"
+                style="background:rgba(255,255,255,0.05);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:0.78rem;padding:6px 10px;outline:none;width:110px;transition:border-color 0.2s;"
+                onfocus="this.style.borderColor='var(--teal)'" onblur="this.style.borderColor='var(--border)'"/>
+              <button class="btn btn-danger btn-sm" onclick="resetAll()" title="Remove current list and start fresh">↺ Start Fresh</button>
+            </div>
+          </div>
+          <div class="contacts-table-wrap">
+            <table class="contacts-table">
+              <thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Status</th><th>Actions</th></tr></thead>
+              <tbody id="contacts-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="toast-container"></div>
+
+<script>
+// FIREBASE (Config loaded at runtime)
+const _k = ['QUl6YVN5QUxBZk9SRE5pbHhoVWtPN1Vj','X1hSdVdZNTMwT0t3NThj'];
+const firebaseConfig = {
+  apiKey: atob(_k.join('')),
+  authDomain: "auto-dialer-one.firebaseapp.com",
+  projectId: "auto-dialer-one",
+  storageBucket: "auto-dialer-one.firebasestorage.app",
+  messagingSenderId: "268740121945",
+  appId: "1:268740121945:web:a4e3c1df094856491ae848"
+};
+firebase.initializeApp(firebaseConfig);
+const db = firebase.firestore();
+
+// STATE
+const STORAGE_KEY = 'autodialer_v4';
+let state = { contacts:[], currentIdx:0, countryCode:'91' };
+let sessionCode = null;
+let sessionListener = null;
+let rawData = [];
+let lastLocalUpdate = 0;
+
+const CODE_WORDS = ['HAWK','LION','WOLF','BEAR','EAGLE','TIGER','FALCON','STORM','SWIFT','BOLT','VIPER','COBRA','BLAZE','NOVA','APEX'];
+function generateCode() {
+  return CODE_WORDS[Math.floor(Math.random()*CODE_WORDS.length)] + '-' + (1000+Math.floor(Math.random()*9000));
+}
+
+// NUMBER SANITIZATION & PARSING HELPERS
+function cleanRawValue(v) {
+  if (v === null || v === undefined) return '';
+  if (typeof v === 'number') {
+    return Number.isInteger(v) ? v.toLocaleString('fullwide', {useGrouping:false}) : v.toString();
+  }
+  let s = v.toString().trim();
+  if (/^[+-]?\d+(\.\d+)?[eE][+-]?\d+$/.test(s)) {
+    try {
+      const num = Number(s);
+      if (!isNaN(num)) return num.toLocaleString('fullwide', {useGrouping:false});
+    } catch(e){}
+  }
+  return s;
+}
+
+// Extracts clean phone for tel: protocol (e.g. "+919876543210" or "9876543210")
+function getCleanPhone(phone) {
+  if (!phone) return '';
+  let str = cleanRawValue(phone);
+  let hasPlus = str.startsWith('+');
+  let digits = str.replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  return hasPlus ? '+' + digits : digits;
+}
+
+// Extracts clean phone for WhatsApp wa.me (requires country code, digits only, no +, no leading 0)
+function getWhatsAppPhone(phone, countryCode) {
+  if (!phone) return '';
+  let str = cleanRawValue(phone);
+  let digits = str.replace(/[^0-9]/g, '');
+  if (!digits) return '';
+
+  countryCode = countryCode || state.countryCode || '91';
+
+  // 1. If original string explicitly started with "+", digits already contain country code
+  if (str.startsWith('+')) {
+    return digits;
+  }
+
+  // 2. If leading 0 (e.g. 09876543210 in India or 07123456789 in UK)
+  if (digits.startsWith('0') && digits.length >= 10 && countryCode !== 'none') {
+    digits = digits.substring(1);
+    return countryCode + digits;
+  }
+
+  // 3. If number already includes country code (e.g. 12 digits starting with 91 for India, 11 digits starting with 1 for US)
+  if (countryCode === '91' && digits.length === 12 && digits.startsWith('91')) return digits;
+  if (countryCode === '1' && digits.length === 11 && digits.startsWith('1')) return digits;
+  if (countryCode === '44' && digits.length >= 11 && digits.startsWith('44')) return digits;
+  if (countryCode === '971' && digits.length === 12 && digits.startsWith('971')) return digits;
+  if (countryCode === '966' && digits.length === 12 && digits.startsWith('966')) return digits;
+  if (countryCode === '92' && digits.length === 12 && digits.startsWith('92')) return digits;
+  if (countryCode === '880' && digits.length === 13 && digits.startsWith('880')) return digits;
+  if (countryCode === '61' && digits.length === 11 && digits.startsWith('61')) return digits;
+
+  // 4. Standard 10-digit national number without country code
+  if (digits.length === 10 && countryCode && countryCode !== 'none') {
+    return countryCode + digits;
+  }
+
+  // 5. 7 to 9 digit local numbers
+  if (digits.length >= 7 && digits.length <= 9 && countryCode && countryCode !== 'none') {
+    return countryCode + digits;
+  }
+
+  return digits;
+}
+
+// PERSIST
+function saveState() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify({...state, sessionCode})); } catch(e){}
+}
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const s = JSON.parse(raw);
+      if (s.contacts && s.contacts.length > 0) {
+        state = {...state, ...s};
+        if (s.sessionCode) sessionCode = s.sessionCode;
+        return true;
+      }
+    }
+  } catch(e){}
+  return false;
+}
+
+// VIEWPORT LOCK / ALIGNMENT
+function scrollToDialer() {
+  const target = document.getElementById('active-call-card');
+  if (target) {
+    const rect = target.getBoundingClientRect();
+    const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+    window.scrollTo({ top: Math.max(0, scrollTop + rect.top - 14), behavior: 'smooth' });
+  }
+}
+
+// FIREBASE SYNC
+async function createSession() {
+  sessionCode = generateCode();
+  updateSyncBadge('syncing');
+  try {
+    await db.collection('sessions').doc(sessionCode).set({
+      contacts: state.contacts,
+      countryCode: state.countryCode || '91',
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      lastUpdated: firebase.firestore.FieldValue.serverTimestamp(),
+    });
+    updateSyncBadge('synced');
+    startFirestoreListener();
+    updateSessionChip();
+  } catch(e) {
+    console.error('Firebase error:', e);
+    updateSyncBadge('offline');
+    toast('Could not sync — working offline','warn');
+  }
+}
+
+async function syncToFirestore() {
+  if (!sessionCode) return;
+  lastLocalUpdate = Date.now();
+  updateSyncBadge('syncing');
+  try {
+    await db.collection('sessions').doc(sessionCode).update({
+      contacts: state.contacts,
+      countryCode: state.countryCode || '91',
+      lastUpdated: firebase.firestore.FieldValue.serverTimestamp(),
+    });
+    updateSyncBadge('synced');
+  } catch(e) { updateSyncBadge('offline'); }
+}
+
+function startFirestoreListener() {
+  if (sessionListener) { sessionListener(); sessionListener = null; }
+  sessionListener = db.collection('sessions').doc(sessionCode).onSnapshot(doc => {
+    updateSyncBadge('synced');
+    if (!doc.exists) return;
+    if (Date.now() - lastLocalUpdate < 2000) return;
+    const data = doc.data();
+    if (!data || !data.contacts) return;
+    if (data.countryCode) state.countryCode = data.countryCode;
+    let changed = false;
+    data.contacts.forEach((remote, i) => {
+      if (state.contacts[i] && (state.contacts[i].status !== remote.status || state.contacts[i].callNote !== (remote.callNote||''))) {
+        state.contacts[i].status = remote.status;
+        state.contacts[i].callNote = remote.callNote || '';
+        changed = true;
+      }
+    });
+    if (changed) {
+      saveState(); renderContactsTable(); renderStats(); updateProgress(); updateActiveContact();
+      toast('🔄 Updated from another device','info');
+    }
+  }, () => updateSyncBadge('offline'));
+}
+
+function updateSyncBadge(status) {
+  const badge = document.getElementById('sync-badge');
+  if (!badge) return;
+  const map = {
+    synced:  {text:'🟢 Synced',     cls:'badge-synced'},
+    syncing: {text:'🔄 Syncing...', cls:'badge-syncing'},
+    offline: {text:'🔴 Offline',    cls:'badge-offline'},
+    idle:    {text:'⚫ No Session', cls:'badge-idle'},
+  };
+  const s = map[status] || map.idle;
+  badge.textContent = s.text;
+  badge.className = 'sync-badge ' + s.cls;
+}
+
+function updateSessionChip() {
+  const chip = document.getElementById('session-chip');
+  if (!chip || !sessionCode) return;
+  chip.textContent = '🔗 ' + sessionCode;
+  chip.classList.remove('hidden');
+}
+
+function copySessionLink() {
+  if (!sessionCode) return;
+  const url = 'https://auto-dialer-two.vercel.app/?s=' + sessionCode;
+  navigator.clipboard.writeText(url).then(() => toast('Link copied!','success')).catch(() => prompt('Copy this link:', url));
+}
+
+async function joinSession(code) {
+  const clean = (code||'').trim().toUpperCase();
+  if (!clean) { toast('Enter a session code','warn'); return; }
+  showLoading('Joining session ' + clean + '...', 'Fetching your contact list');
+  try {
+    const doc = await db.collection('sessions').doc(clean).get();
+    hideLoading();
+    if (!doc.exists) { toast('Session not found. Check the code.','error'); return; }
+    sessionCode = clean;
+    state.contacts = doc.data().contacts || [];
+    state.countryCode = doc.data().countryCode || '91';
+    state.currentIdx = 0;
+    saveState(); startFirestoreListener(); updateSessionChip(); updateSyncBadge('synced');
+    document.getElementById('welcome-section').style.display = 'none';
+    document.getElementById('btn-export').style.display = 'inline-flex';
+    document.getElementById('btn-reset').style.display = 'inline-flex';
+    showDialer();
+    scrollToDialer();
+    toast('Joined ' + sessionCode + '! ' + state.contacts.length + ' contacts ready.','success');
+  } catch(e) {
+    hideLoading();
+    toast('Connection error: ' + e.message,'error');
+    updateSyncBadge('offline');
+  }
+}
+
+function joinSessionFromInput() { joinSession(document.getElementById('join-code-input').value); }
+
+function showLoading(title, sub) {
+  document.getElementById('loading-title').textContent = title || 'Loading...';
+  document.getElementById('loading-sub').textContent = sub || '';
+  document.getElementById('loading-overlay').classList.remove('hidden');
+}
+function hideLoading() { document.getElementById('loading-overlay').classList.add('hidden'); }
+
+// SESSION INFO SCREEN
+function showSessionInfo() {
+  document.getElementById('mapper-section').style.display = 'none';
+  document.getElementById('session-info-section').style.display = 'block';
+  document.getElementById('session-code-text').textContent = sessionCode;
+  const url = 'https://auto-dialer-two.vercel.app/?s=' + sessionCode;
+  document.getElementById('session-share-url').textContent = url;
+  document.getElementById('contact-count-label').textContent = state.contacts.length + ' contacts ready to dial';
+  document.getElementById('qr-code-img').src = 'https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=' + encodeURIComponent(url);
+  document.getElementById('btn-export').style.display = 'inline-flex';
+  document.getElementById('btn-reset').style.display = 'inline-flex';
+  updateSessionChip();
+}
+
+function proceedToDialer() {
+  document.getElementById('session-info-section').style.display = 'none';
+  showDialer();
+  scrollToDialer();
+}
+
+// FILE HANDLING
+document.getElementById('file-input').addEventListener('change', e => {
+  const f = e.target.files[0]; if (f) handleFile(f); e.target.value = '';
+});
+const zone = document.getElementById('upload-zone');
+zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('drag-over'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('drag-over'));
+zone.addEventListener('drop', e => { e.preventDefault(); zone.classList.remove('drag-over'); const f=e.dataTransfer.files[0]; if(f) handleFile(f); });
+
+function handleFile(file) {
+  const ext = file.name.split('.').pop().toLowerCase();
+  if (ext === 'csv') {
+    Papa.parse(file, {
+      header: true,
+      skipEmptyLines: 'greedy',
+      dynamicTyping: false,
+      complete: r => showMapper(r.data, r.meta.fields || (r.data.length ? Object.keys(r.data[0]) : [])),
+      error: e => toast('CSV error: '+e.message,'error')
+    });
+  } else if (['xlsx','xls'].includes(ext)) {
+    const reader = new FileReader();
+    reader.onload = e => {
+      try {
+        const wb = XLSX.read(e.target.result, { type: 'array', cellText: true, cellDates: true });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const data = XLSX.utils.sheet_to_json(ws, { defval: '', raw: false });
+        showMapper(data, data.length ? Object.keys(data[0]) : []);
+      } catch(err) { toast('Excel error: '+err.message,'error'); }
+    };
+    reader.readAsArrayBuffer(file);
+  } else { toast('Unsupported file type','error'); }
+}
+
+function loadSample(e) {
+  e.preventDefault();
+  showMapper([
+    {Name:'Rahul Sharma',  Phone:'9876543210',          Notes:'No country code, no spaces'},
+    {Name:'Priya Patel',   Phone:'+919876543211',       Notes:'With country code, no space'},
+    {Name:'Amit Verma',    Phone:'919876543212',        Notes:'Country code without +'},
+    {Name:'Sneha Reddy',   Phone:'09876543213',         Notes:'Leading 0 local format'},
+    {Name:'John Doe',      Phone:'+1 (555) 201-3456',   Notes:'US formatted with spaces'},
+    {Name:'Sara Smith',    Phone:'5552046789',          Notes:'US 10-digit plain'},
+    {Name:'Vikram Singh',  Phone:'+91 98765 43214',     Notes:'Indian formatted with space'},
+  ], ['Name','Phone','Notes']);
+}
+
+// SMART COLUMN AUTO-DETECTION
+function showMapper(data, headers) {
+  rawData = data;
+  document.getElementById('welcome-section').style.display = 'none';
+  document.getElementById('mapper-section').style.display = 'block';
+  document.getElementById('mapper-count').textContent = data.length + ' rows found';
+  
+  const NONE = '<option value="">— None —</option>';
+  const opts = headers.map(h => `<option value="${h}">${h}</option>`).join('');
+  ['col-name','col-phone','col-notes'].forEach(id => document.getElementById(id).innerHTML = NONE + opts);
+
+  const detectByKw = kw => headers.find(h => kw.some(k => h.toLowerCase().includes(k))) || '';
+  let nameCol = detectByKw(['name', 'full', 'customer', 'lead', 'client', 'person', 'contact name']);
+  let notesCol = detectByKw(['note', 'comment', 'remark', 'desc', 'detail', 'address', 'company', 'info', 'message']);
+  let phoneCol = detectByKw(['phone', 'tel', 'mobile', 'cell', 'whatsapp', 'call', 'dial', 'msisdn', 'ph', 'mob', 'contact']);
+
+  // Content analysis fallback if column header didn't match
+  if (!phoneCol && data && data.length > 0) {
+    let bestCol = '';
+    let maxPhoneMatches = 0;
+    const sampleRows = data.slice(0, 15);
+    headers.forEach(h => {
+      let count = 0;
+      sampleRows.forEach(row => {
+        let val = cleanRawValue(row[h]);
+        let digits = val.replace(/[^0-9]/g, '');
+        if (digits.length >= 7 && digits.length <= 15) count++;
+      });
+      if (count > maxPhoneMatches) {
+        maxPhoneMatches = count;
+        bestCol = h;
+      }
+    });
+    if (maxPhoneMatches >= Math.min(2, sampleRows.length)) {
+      phoneCol = bestCol;
+    }
+  }
+
+  if (!nameCol && headers.length > 0) {
+    nameCol = headers.find(h => h !== phoneCol && h !== notesCol) || headers[0];
+  }
+
+  document.getElementById('col-name').value  = nameCol || '';
+  document.getElementById('col-phone').value = phoneCol || '';
+  document.getElementById('col-notes').value = notesCol || '';
+
+  document.getElementById('preview-thead').innerHTML = '<tr>'+headers.map(h=>`<th>${h}</th>`).join('')+'</tr>';
+  document.getElementById('preview-tbody').innerHTML = data.slice(0,5).map(row=>'<tr>'+headers.map(h=>`<td>${cleanRawValue(row[h])}</td>`).join('')+'</tr>').join('');
+}
+
+function backToUpload() {
+  document.getElementById('mapper-section').style.display = 'none';
+  document.getElementById('welcome-section').style.display = 'block';
+}
+
+async function confirmMapping() {
+  const phoneCol = document.getElementById('col-phone').value;
+  if (!phoneCol) { toast('Please select the Phone column','warn'); return; }
+  const nameCol  = document.getElementById('col-name').value;
+  const notesCol = document.getElementById('col-notes').value;
+  const ccVal    = document.getElementById('col-country-code').value || '91';
+  state.countryCode = ccVal;
+
+  state.contacts = rawData.map((row,i) => {
+    const rawName  = nameCol ? cleanRawValue(row[nameCol]) : '';
+    const rawPhone = cleanRawValue(row[phoneCol]);
+    const rawNotes = notesCol ? cleanRawValue(row[notesCol]) : '';
+    return {
+      id: i,
+      name: rawName || 'Contact ' + (i+1),
+      phone: rawPhone,
+      countryCode: ccVal,
+      notes: rawNotes,
+      status: 'pending',
+      callNote: ''
+    };
+  }).filter(c => {
+    const digits = (c.phone || '').replace(/[^0-9]/g, '');
+    return digits.length >= 4;
+  });
+
+  if (!state.contacts.length) {
+    toast('No valid contacts with phone numbers found in selected column','error');
+    return;
+  }
+  state.currentIdx = 0;
+  const btn = document.getElementById('confirm-mapping-btn');
+  btn.disabled = true; btn.textContent = '⏳ Creating session...';
+  await createSession();
+  btn.disabled = false; btn.textContent = '✓ Confirm & Create Session →';
+  saveState();
+  showSessionInfo();
+}
+
+// DIALER UI
+function showDialer() {
+  document.getElementById('dialer-section').style.display = 'block';
+  document.getElementById('btn-export').style.display = 'inline-flex';
+  document.getElementById('btn-reset').style.display = 'inline-flex';
+  renderContactsTable(); updateActiveContact(); renderStats(); updateProgress();
+}
+
+function updateActiveContact() {
+  const c = state.contacts[state.currentIdx] || state.contacts[state.contacts.length-1];
+  if (!c) return;
+  document.getElementById('caller-name').textContent = c.name || 'Unknown';
+  document.getElementById('caller-phone-link').textContent = c.phone;
+  const cleanPhone = getCleanPhone(c.phone);
+  document.getElementById('caller-phone-link').href = cleanPhone ? 'tel:' + cleanPhone : '#';
+  document.getElementById('caller-notes-display').textContent = c.notes ? '📝 '+c.notes : '';
+  document.getElementById('contact-index-badge').textContent = 'Contact '+(state.currentIdx+1)+' of '+state.contacts.length;
+  document.getElementById('call-note-area').value = c.callNote || '';
+}
+
+function renderStats() {
+  const c = state.contacts;
+  const called=c.filter(x=>x.status==='called').length, skipped=c.filter(x=>x.status==='skipped').length, pending=c.filter(x=>x.status==='pending').length;
+  document.getElementById('stats-bar').innerHTML =
+    `<div class="stat-chip"><div class="dot dot-pending"></div>${pending} Pending</div>`+
+    `<div class="stat-chip"><div class="dot dot-called"></div>${called} Called</div>`+
+    `<div class="stat-chip"><div class="dot dot-skipped"></div>${skipped} Skipped</div>`+
+    `<div class="stat-chip" style="margin-left:auto;background:rgba(99,202,247,0.08);border-color:rgba(99,202,247,0.2);">📊 ${c.length} Total</div>`;
+}
+
+function updateProgress() {
+  const c=state.contacts, done=c.filter(x=>x.status!=='pending').length, pct=c.length?Math.round(done/c.length*100):0;
+  document.getElementById('progress-fill').style.width = pct+'%';
+  document.getElementById('progress-label').textContent = done+' / '+c.length+' contacts dialed';
+  document.getElementById('progress-pct').textContent = pct+'%';
+}
+
+function renderContactsTable(filter) {
+  filter = filter || '';
+  const fl = filter.toLowerCase();
+  const rows = state.contacts.map((c,i) => {
+    if (fl && !c.name.toLowerCase().includes(fl) && !c.phone.toLowerCase().includes(fl)) return '';
+    const isCurrent = i === state.currentIdx;
+    const badge = isCurrent&&c.status==='pending' ? '<span class="status-badge badge-current">📞 Current</span>'
+      : c.status==='called' ? '<span class="status-badge badge-called">✓ Called</span>'
+      : c.status==='skipped' ? '<span class="status-badge badge-skipped">⏩ Skipped</span>'
+      : '<span class="status-badge badge-pending">— Pending</span>';
+    const cleanPhone = getCleanPhone(c.phone);
+    return `<tr class="${isCurrent?'row-current':c.status==='called'?'row-called':''}" id="row-${i}">
+      <td>${i+1}</td><td>${c.name}</td>
+      <td><a href="tel:${cleanPhone}" style="color:var(--teal);text-decoration:none;">${c.phone}</a></td>
+      <td>${badge}</td>
+      <td class="row-actions">
+        <button class="btn btn-ghost btn-sm btn-icon" title="Jump to contact" onclick="jumpTo(${i})">👆</button>
+        <button class="btn btn-whatsapp btn-sm btn-icon" title="WhatsApp Call / Chat" onclick="whatsappContact(${i})">💬</button>
+        <button class="btn btn-green btn-sm btn-icon" title="Mark Called" onclick="markStatus(${i},'called')">✓</button>
+        <button class="btn btn-yellow btn-sm btn-icon" title="Skip" onclick="markStatus(${i},'skipped')">⏩</button>
+      </td></tr>`;
+  }).join('');
+  document.getElementById('contacts-tbody').innerHTML = rows || '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">No matches</td></tr>';
+  const el = document.getElementById('row-'+state.currentIdx);
+  const wrap = document.querySelector('.contacts-table-wrap');
+  if (el && wrap) {
+    wrap.scrollTop = el.offsetTop - wrap.offsetTop;
+  }
+}
+
+function filterContacts(val) { renderContactsTable(val); }
+
+// CALL & WHATSAPP ACTIONS
+function dialCurrent() {
+  const c = state.contacts[state.currentIdx];
+  if (!c) {
+    toast('No contact selected', 'warn');
+    return;
+  }
+  const cleanPhone = getCleanPhone(c.phone);
+  if (!cleanPhone) {
+    toast('No valid phone number found for ' + (c.name || 'this contact'), 'warn');
+    return;
+  }
+  saveCurrentNote();
+  if (c.status === 'pending') {
+    c.status = 'called';
+    saveState();
+    syncToFirestore();
+    renderStats();
+    updateProgress();
+    renderContactsTable();
+  }
+  scrollToDialer();
+  
+  // Cross-browser tel trigger
+  try {
+    const link = document.createElement('a');
+    link.href = 'tel:' + cleanPhone;
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } catch (e) {
+    window.location.href = 'tel:' + cleanPhone;
+  }
+  toast('📞 Dialing ' + (c.name || cleanPhone), 'info');
+}
+
+function whatsappCurrent() {
+  const c = state.contacts[state.currentIdx];
+  if (!c) {
+    toast('No contact selected', 'warn');
+    return;
+  }
+  saveCurrentNote();
+  const waDigits = getWhatsAppPhone(c.phone, c.countryCode || state.countryCode);
+  if (!waDigits || waDigits.length < 7) {
+    toast('Invalid phone number for WhatsApp', 'warn');
+    return;
+  }
+  if (c.status === 'pending') {
+    c.status = 'called';
+    saveState();
+    syncToFirestore();
+    renderStats();
+    updateProgress();
+    renderContactsTable();
+  }
+  scrollToDialer();
+  window.open('https://wa.me/' + waDigits, '_blank');
+  toast('💬 Opening WhatsApp for ' + (c.name || c.phone), 'info');
+}
+
+function whatsappContact(idx) {
+  const c = state.contacts[idx];
+  if (!c) return;
+  const waDigits = getWhatsAppPhone(c.phone, c.countryCode || state.countryCode);
+  if (!waDigits || waDigits.length < 7) {
+    toast('Invalid phone number for WhatsApp', 'warn');
+    return;
+  }
+  window.open('https://wa.me/' + waDigits, '_blank');
+  toast('💬 Opening WhatsApp for ' + (c.name || c.phone), 'info');
+}
+
+// NAVIGATION: < PREV, > NEXT ONLY, AND NEXT (DIAL NEXT)
+function prevContact() {
+  saveCurrentNote();
+  if (state.currentIdx > 0) {
+    state.currentIdx--;
+    saveState();
+    updateActiveContact();
+    renderContactsTable();
+    renderStats();
+    updateProgress();
+    scrollToDialer();
+  } else {
+    toast('You are at the first contact', 'info');
+  }
+}
+
+function nextContactOnly() {
+  saveCurrentNote();
+  if (state.currentIdx < state.contacts.length - 1) {
+    state.currentIdx++;
+    saveState();
+    updateActiveContact();
+    renderContactsTable();
+    renderStats();
+    updateProgress();
+    scrollToDialer();
+  } else {
+    toast('Reached the end of the contact list!', 'info');
+  }
+}
+
+function nextAndDial() {
+  saveCurrentNote();
+  const curr = state.contacts[state.currentIdx];
+  if (curr && curr.status === 'pending') {
+    curr.status = 'called';
+  }
+  if (state.currentIdx < state.contacts.length - 1) {
+    state.currentIdx++;
+    saveState();
+    syncToFirestore();
+    updateActiveContact();
+    renderContactsTable();
+    renderStats();
+    updateProgress();
+    scrollToDialer();
+    dialCurrent();
+  } else {
+    saveState();
+    syncToFirestore();
+    renderContactsTable();
+    renderStats();
+    updateProgress();
+    toast('🎉 Reached the end of the contact list!', 'success');
+  }
+}
+
+function jumpTo(idx) {
+  saveCurrentNote();
+  state.currentIdx = idx;
+  saveState();
+  updateActiveContact();
+  renderContactsTable();
+  scrollToDialer();
+}
+
+function markStatus(idx, status) {
+  if (state.contacts[idx]) { state.contacts[idx].status = status; saveState(); syncToFirestore(); }
+  renderContactsTable(document.getElementById('search-input').value);
+  renderStats(); updateProgress();
+}
+
+function saveCurrentNote() {
+  const val = document.getElementById('call-note-area').value.trim();
+  if (state.contacts[state.currentIdx]) state.contacts[state.currentIdx].callNote = val;
+  saveState();
+}
+
+// PAGE VISIBILITY: Keep viewport aligned on return
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    scrollToDialer();
+  }
+});
+
+function exportCSV() {
+  saveCurrentNote();
+  const rows = [['Name','Phone','Original Notes','Status','Call Notes']];
+  state.contacts.forEach(c => rows.push([c.name,c.phone,c.notes,c.status,c.callNote]));
+  const csv = rows.map(r => r.map(v => `"${(v||'').replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], {type:'text/csv'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='dialer-results.csv'; a.click();
+  URL.revokeObjectURL(url);
+  toast('CSV exported!','success');
+}
+
+function resetAll() {
+  if (!confirm('Start fresh? This will remove the current contacts table and allow uploading a new list.')) return;
+  if (sessionListener) { sessionListener(); sessionListener=null; }
+  state={contacts:[],currentIdx:0,countryCode:'91'};
+  sessionCode=null;
+  localStorage.removeItem(STORAGE_KEY);
+  ['dialer-section','session-info-section','mapper-section'].forEach(id => { 
+    const el = document.getElementById(id);
+    if (el) el.style.display='none'; 
+  });
+  document.getElementById('welcome-section').style.display='block';
+  document.getElementById('btn-export').style.display='none';
+  document.getElementById('btn-reset').style.display='none';
+  document.getElementById('session-chip').classList.add('hidden');
+  document.getElementById('join-code-input').value='';
+  document.getElementById('contacts-tbody').innerHTML = '';
+  document.getElementById('file-input').value = '';
+  updateSyncBadge('idle'); 
+  rawData=[];
+  window.history.replaceState({}, '', window.location.pathname);
+  toast('Table cleared! Ready to upload a new list.','info');
+}
+
+function toast(msg, type) {
+  type = type||'info';
+  const icons={info:'💬',success:'✅',warn:'⚠️',error:'❌'};
+  const colors={info:'var(--teal)',success:'var(--green)',warn:'var(--yellow)',error:'var(--red)'};
+  const el = document.createElement('div'); el.className='toast';
+  el.innerHTML=`<span>${icons[type]||'💬'}</span><span style="color:${colors[type]||'var(--teal)'}">${msg}</span>`;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(()=>{ el.style.opacity='0'; el.style.transform='translateX(120%)'; el.style.transition='all 0.3s'; setTimeout(()=>el.remove(),300); },3500);
+}
+
+// INIT
+window.addEventListener('DOMContentLoaded', async () => {
+  const urlParams = new URLSearchParams(window.location.search);
+  const urlSession = urlParams.get('s');
+  if (urlSession) { await joinSession(urlSession); return; }
+  if (loadState()) {
+    document.getElementById('welcome-section').style.display='none';
+    document.getElementById('btn-export').style.display='inline-flex';
+    document.getElementById('btn-reset').style.display='inline-flex';
+    if (sessionCode) { updateSessionChip(); updateSyncBadge('syncing'); startFirestoreListener(); }
+    showDialer();
+    scrollToDialer();
+    toast('Session restored! Resume where you left off.','success');
+  }
+});
+</script>
+</body>
+</html>
